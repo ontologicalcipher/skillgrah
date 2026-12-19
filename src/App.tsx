@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, Compass, GraduationCap, Home, User } from 'lucide-react';
+import { Briefcase, Calendar, Compass, GraduationCap, Home, User } from 'lucide-react';
 import { InlineStatusNotice, SkillgrahEmblemBadge } from './components/BrandComponents';
 import { ServerSettingsModal } from './components/ServerSettingsModal';
 import { SkillgrahProvider, useSkillgrah } from './context/SkillgrahContext';
@@ -10,6 +10,7 @@ import { HomeScreen } from './screens/HomeScreen';
 import { MentorScreen } from './screens/MentorScreen';
 import { ProfileAndAuthScreen } from './screens/ProfileAndAuthScreen';
 import { SkillDetailScreen } from './screens/SkillDetailScreen';
+import { WorkspaceScreen } from './screens/WorkspaceScreen';
 
 type Route =
   | { name: 'home' }
@@ -17,14 +18,16 @@ type Route =
   | { name: 'skill'; skillId: string }
   | { name: 'mentor' }
   | { name: 'bookings' }
+  | { name: 'workspace' }
   | { name: 'profile'; reportTarget?: string }
   | { name: 'admin' };
 
-const MAIN_TABS: Array<{ id: 'home' | 'explore' | 'mentor' | 'bookings' | 'profile'; label: string; Icon: React.FC<{ className?: string }> }> = [
+const MAIN_TABS: Array<{ id: 'home' | 'explore' | 'mentor' | 'bookings' | 'workspace' | 'profile'; label: string; Icon: React.FC<{ className?: string }> }> = [
   { id: 'home', label: 'Home', Icon: Home },
   { id: 'explore', label: 'Explore', Icon: Compass },
   { id: 'mentor', label: 'Mentor', Icon: GraduationCap },
   { id: 'bookings', label: 'Bookings', Icon: Calendar },
+  { id: 'workspace', label: 'Workspace', Icon: Briefcase },
   { id: 'profile', label: 'Account', Icon: User },
 ];
 
@@ -187,6 +190,8 @@ const SkillgrahShell: React.FC = () => {
             />
           )}
 
+          {route.name === 'workspace' && <WorkspaceScreen skills={vm.skills} />}
+
           {route.name === 'profile' && (
             <ProfileAndAuthScreen
               currentUser={vm.currentUser}
@@ -239,7 +244,7 @@ const SkillgrahShell: React.FC = () => {
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-soft-surface border-t border-border-line grid grid-cols-5"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-soft-surface border-t border-border-line grid grid-cols-6"
       >
         {MAIN_TABS.map(({ id, label, Icon }) => {
           const selected = activeTab === id;
@@ -248,18 +253,18 @@ const SkillgrahShell: React.FC = () => {
               key={id}
               type="button"
               onClick={() => navigate({ name: id })}
-              className={`flex flex-col items-center justify-center gap-0.5 py-2.5 text-[11px] font-medium cursor-pointer ${
+              className={`flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium cursor-pointer ${
                 selected ? 'text-brand-purple font-semibold' : 'text-muted-ink'
               }`}
             >
               <span
-                className={`px-3 py-1 rounded-full ${
+                className={`px-2 py-1 rounded-full ${
                   selected ? 'bg-brand-purple-soft' : 'bg-transparent'
                 }`}
               >
-                <Icon className="w-5 h-5" />
+                <Icon className="w-4 h-4" />
               </span>
-              <span className="truncate">{label}</span>
+              <span className="truncate max-w-full px-0.5">{label}</span>
             </button>
           );
         })}

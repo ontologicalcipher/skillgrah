@@ -1,279 +1,198 @@
 {
   "entities": {
-    "AdminMarker": {
-      "title": "AdminMarker",
-      "description": "Server-managed admin allowlist marker document keyed by Firebase Auth UID.",
-      "type": "object",
-      "properties": {
-        "note": { "type": "string", "description": "Optional audit note" }
-      }
-    },
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Private user account profile isolated to owner or admin.",
+      "description": "Private user account profile containing PII, strictly isolated under /users/{userId}/private/profile.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
-        "displayName": { "type": "string", "description": "Full display name (2..100 chars)" },
-        "email": { "type": "string", "description": "Private account email address" },
-        "role": { "type": "string", "enum": ["learner", "trainer", "admin"], "description": "Self-registration permits learner or trainer only" },
-        "minorFlag": { "type": "boolean", "description": "True if learner is under 18 (private safeguarding flag)" },
-        "guardianConsentVerified": { "type": "boolean", "description": "Admin-verified guardian consent status" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the user.",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
       },
-      "required": ["userId", "displayName", "role", "minorFlag", "guardianConsentVerified", "createdAt", "updatedAt"]
+      "required": ["uid", "email", "displayName", "updatedAt"]
+    },
+    "WorkspaceLink": {
+      "title": "WorkspaceLink",
+      "description": "A user-saved reference to a Google Workspace resource (Drive file, Sheet, Doc, Slides deck, Meet space, Calendar event, or Classroom course).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceService": {
+          "type": "string",
+          "enum": ["drive", "sheets", "docs", "slides", "meet", "calendar", "classroom"],
+          "description": "Google Workspace service that owns the referenced resource."
+        },
+        "externalId": {
+          "type": "string",
+          "description": "Identifier of the resource in the Google Workspace API.",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "title": {
+          "type": "string",
+          "description": "Human-readable title of the linked Workspace item.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "description": "HTTPS URL to open the resource in Google Workspace.",
+          "minLength": 8,
+          "maxLength": 1000,
+          "pattern": "^https://"
+        },
+        "skillId": {
+          "type": "string",
+          "description": "Optional SKILLGRAH skill slug associated with this resource.",
+          "maxLength": 80
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional short note about how this resource is used.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp set by server."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp set by server."
+        }
+      },
+      "required": ["ownerId", "workspaceService", "externalId", "title", "url", "createdAt", "updatedAt"]
     },
     "SavedMentor": {
       "title": "SavedMentor",
-      "description": "Private bookmarked mentor reference owned by the user.",
+      "description": "A mentor bookmark saved by a signed-in user.",
       "type": "object",
       "properties": {
-        "mentorId": { "type": "string", "description": "Referenced publicMentor document ID" },
-        "displayName": { "type": "string", "description": "Mentor display name" },
-        "city": { "type": "string", "description": "Mentor city label" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mentorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
-      "required": ["mentorId", "displayName", "city", "createdAt"]
+      "required": ["ownerId", "mentorId", "displayName", "city", "createdAt"]
     },
-    "NotificationItem": {
-      "title": "NotificationItem",
-      "description": "User-scoped notification inbox entry.",
+    "StudyNote": {
+      "title": "StudyNote",
+      "description": "Private study or mentoring session note owned by a user.",
       "type": "object",
       "properties": {
-        "title": { "type": "string", "description": "Short notification title" },
-        "message": { "type": "string", "description": "Notification body" },
-        "readFlag": { "type": "boolean", "description": "Whether the notification has been read" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        },
+        "skillId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
-      "required": ["title", "message", "readFlag", "createdAt", "updatedAt"]
+      "required": ["ownerId", "title", "content", "createdAt", "updatedAt"]
     },
-    "GuardianConsent": {
-      "title": "GuardianConsent",
-      "description": "Guardian consent record for a minor learner account.",
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Server-managed administrator role marker document. Never writable from clients.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "description": "Minor learner Firebase Auth UID" },
-        "guardianName": { "type": "string", "description": "Parent or legal guardian name" },
-        "guardianContact": { "type": "string", "description": "Private guardian email or phone" },
-        "scope": { "type": "string", "description": "Scope of supervised participation consent" },
-        "confirmedFlag": { "type": "boolean", "description": "Guardian confirmation declaration" },
-        "status": { "type": "string", "enum": ["submitted", "verified", "rejected"], "description": "Verification status managed by admin" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+        "enabled": {
+          "type": "boolean"
+        }
       },
-      "required": ["userId", "guardianName", "guardianContact", "scope", "confirmedFlag", "status", "createdAt", "updatedAt"]
-    },
-    "Category": {
-      "title": "Category",
-      "description": "Public SKILLGRAH learning category.",
-      "type": "object",
-      "properties": {
-        "slug": { "type": "string", "description": "Category slug" },
-        "name": { "type": "string", "description": "Category display name" },
-        "blurb": { "type": "string", "description": "Short category description" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
-      },
-      "required": ["slug", "name", "blurb", "createdAt", "updatedAt"]
-    },
-    "Skill": {
-      "title": "Skill",
-      "description": "Public SKILLGRAH skill catalogue entry.",
-      "type": "object",
-      "properties": {
-        "categorySlug": { "type": "string", "description": "Parent category slug" },
-        "title": { "type": "string", "description": "Skill title" },
-        "level": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"], "description": "Skill level" },
-        "formats": { "type": "array", "description": "Supported delivery formats (Home, Online)" },
-        "summary": { "type": "string", "description": "Short summary" },
-        "outcomes": { "type": "array", "description": "Bounded learning outcomes" },
-        "prerequisites": { "type": "string", "description": "Prerequisites text" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
-      },
-      "required": ["categorySlug", "title", "level", "formats", "summary", "outcomes", "prerequisites", "createdAt", "updatedAt"]
-    },
-    "PublicMentor": {
-      "title": "PublicMentor",
-      "description": "Allowlist-only public mentor profile containing zero private contact info or minor data.",
-      "type": "object",
-      "properties": {
-        "displayName": { "type": "string", "description": "Mentor public display name" },
-        "bio": { "type": "string", "description": "Short teaching bio" },
-        "city": { "type": "string", "description": "City area label" },
-        "approvedSkillKeys": { "type": "array", "description": "Bounded list of approved skillId::level strings" },
-        "activeFlag": { "type": "boolean", "description": "Whether mentor profile is publicly active" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
-      },
-      "required": ["displayName", "bio", "city", "approvedSkillKeys", "activeFlag", "createdAt", "updatedAt"]
-    },
-    "MentorApplication": {
-      "title": "MentorApplication",
-      "description": "Mentor application scoped to one exact subject and level.",
-      "type": "object",
-      "properties": {
-        "userId": { "type": "string", "description": "Applicant Firebase Auth UID" },
-        "applicantName": { "type": "string", "description": "Applicant display name" },
-        "skillId": { "type": "string", "description": "Target skill ID" },
-        "skillTitle": { "type": "string", "description": "Target skill title" },
-        "level": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"], "description": "Exact level applied for" },
-        "categoryName": { "type": "string", "description": "Category display name" },
-        "experience": { "type": "string", "description": "Practical experience narrative (no degree required)" },
-        "status": { "type": "string", "enum": ["pending", "under_review", "interview_scheduled", "approved", "rejected", "suspended", "revoked"], "description": "Workflow state" },
-        "interviewScheduledAt": { "type": "string", "description": "Optional interview timestamp note" },
-        "interviewNote": { "type": "string", "description": "Optional admin interview note" },
-        "decisionRationale": { "type": "string", "description": "Recorded admin decision reason" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
-      },
-      "required": ["userId", "applicantName", "skillId", "skillTitle", "level", "categoryName", "experience", "status", "createdAt", "updatedAt"]
-    },
-    "MentorGrant": {
-      "title": "MentorGrant",
-      "description": "Admin-issued approval grant scoped to an exact (mentorUserId, skillId, level).",
-      "type": "object",
-      "properties": {
-        "mentorUserId": { "type": "string", "description": "Mentor Firebase Auth UID" },
-        "mentorName": { "type": "string", "description": "Mentor display name" },
-        "skillId": { "type": "string", "description": "Exact skill ID approved" },
-        "skillTitle": { "type": "string", "description": "Exact skill title approved" },
-        "level": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"], "description": "Exact approved level" },
-        "status": { "type": "string", "enum": ["pending", "under_review", "interview_scheduled", "approved", "rejected", "suspended", "revoked"], "description": "Grant status" },
-        "rationale": { "type": "string", "description": "Recorded admin rationale" },
-        "grantedByEmail": { "type": "string", "description": "Verified admin email" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
-      },
-      "required": ["mentorUserId", "mentorName", "skillId", "skillTitle", "level", "status", "rationale", "createdAt", "updatedAt"]
-    },
-    "AvailabilitySlot": {
-      "title": "AvailabilitySlot",
-      "description": "Mentor availability slot gated by an approved MentorGrant for the exact skillId and level.",
-      "type": "object",
-      "properties": {
-        "mentorUserId": { "type": "string", "description": "Mentor Firebase Auth UID" },
-        "grantId": { "type": "string", "description": "Referenced approved MentorGrant document ID" },
-        "skillId": { "type": "string", "description": "Exact skill ID matching grant" },
-        "skillTitle": { "type": "string", "description": "Exact skill title" },
-        "level": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"], "description": "Exact level matching grant" },
-        "weekdayLabel": { "type": "string", "description": "Weekday label" },
-        "startTime": { "type": "string", "description": "Start time (HH:mm)" },
-        "endTime": { "type": "string", "description": "End time (HH:mm)" },
-        "format": { "type": "string", "enum": ["Home", "Online"], "description": "Delivery format" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
-      },
-      "required": ["mentorUserId", "grantId", "skillId", "skillTitle", "level", "weekdayLabel", "startTime", "endTime", "format", "createdAt", "updatedAt"]
-    },
-    "Enquiry": {
-      "title": "Enquiry",
-      "description": "Owner-scoped learner enquiry about a skill.",
-      "type": "object",
-      "properties": {
-        "userId": { "type": "string", "description": "Submitting user UID" },
-        "reference": { "type": "string", "description": "Enquiry tracking reference" },
-        "skillId": { "type": "string", "description": "Referenced skill ID" },
-        "skillTitle": { "type": "string", "description": "Referenced skill title" },
-        "learnerName": { "type": "string", "description": "Learner display name" },
-        "contact": { "type": "string", "description": "Private contact info (owner/admin only)" },
-        "format": { "type": "string", "enum": ["home", "online"], "description": "Preferred format" },
-        "location": { "type": "string", "description": "Optional city/area" },
-        "message": { "type": "string", "description": "Optional enquiry message" },
-        "status": { "type": "string", "enum": ["new", "contacted", "closed"], "description": "Triage status" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
-      },
-      "required": ["userId", "reference", "skillId", "skillTitle", "learnerName", "contact", "format", "status", "createdAt", "updatedAt"]
-    },
-    "Booking": {
-      "title": "Booking",
-      "description": "Demo-mode booking request between a learner and mentor.",
-      "type": "object",
-      "properties": {
-        "learnerId": { "type": "string", "description": "Learner Firebase Auth UID" },
-        "mentorUserId": { "type": "string", "description": "Mentor Firebase Auth UID" },
-        "reference": { "type": "string", "description": "Booking reference code" },
-        "skillId": { "type": "string", "description": "Skill ID" },
-        "skillTitle": { "type": "string", "description": "Skill title" },
-        "level": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"], "description": "Exact level" },
-        "mentorName": { "type": "string", "description": "Mentor display name" },
-        "learnerName": { "type": "string", "description": "Learner display name" },
-        "format": { "type": "string", "enum": ["Home", "Online"], "description": "Session format" },
-        "slotLabel": { "type": "string", "description": "Requested slot summary" },
-        "status": { "type": "string", "enum": ["requested", "confirmed", "rescheduled", "completed", "cancelled_by_learner", "cancelled_by_mentor", "disputed"], "description": "Booking lifecycle status" },
-        "paymentMode": { "type": "string", "enum": ["demo"], "description": "Strictly demo until gateway integration" },
-        "note": { "type": "string", "description": "Optional note" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
-      },
-      "required": ["learnerId", "mentorUserId", "reference", "skillId", "skillTitle", "level", "mentorName", "learnerName", "format", "slotLabel", "status", "paymentMode", "createdAt", "updatedAt"]
-    },
-    "SafetyReport": {
-      "title": "SafetyReport",
-      "description": "Safeguarding or policy concern report.",
-      "type": "object",
-      "properties": {
-        "userId": { "type": "string", "description": "Reporter Firebase Auth UID" },
-        "category": { "type": "string", "description": "Report category" },
-        "targetType": { "type": "string", "description": "Reported entity type" },
-        "targetLabel": { "type": "string", "description": "Reported person, skill, or ref" },
-        "description": { "type": "string", "description": "Report description (10..2000 chars)" },
-        "status": { "type": "string", "enum": ["open", "reviewing", "resolved"], "description": "Review status" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
-      },
-      "required": ["userId", "category", "targetType", "targetLabel", "description", "status", "createdAt", "updatedAt"]
-    },
-    "ContactMessage": {
-      "title": "ContactMessage",
-      "description": "Support contact message from a signed-in user.",
-      "type": "object",
-      "properties": {
-        "userId": { "type": "string", "description": "Sender Firebase Auth UID" },
-        "name": { "type": "string", "description": "Sender name" },
-        "email": { "type": "string", "description": "Sender email" },
-        "message": { "type": "string", "description": "Message body" },
-        "status": { "type": "string", "enum": ["new", "replied", "closed"], "description": "Support status" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
-      },
-      "required": ["userId", "name", "email", "message", "status", "createdAt", "updatedAt"]
-    },
-    "AuditLog": {
-      "title": "AuditLog",
-      "description": "Immutable append-only admin audit entry.",
-      "type": "object",
-      "properties": {
-        "actorEmail": { "type": "string", "description": "Verified admin actor email" },
-        "action": { "type": "string", "description": "Action label" },
-        "targetLabel": { "type": "string", "description": "Target summary" },
-        "oldState": { "type": "string", "description": "Optional prior state" },
-        "newState": { "type": "string", "description": "Optional new state" },
-        "reason": { "type": "string", "description": "Required decision rationale" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
-      },
-      "required": ["actorEmail", "action", "targetLabel", "reason", "createdAt"]
+      "required": ["enabled"]
     }
   },
   "firestore": {
-    "/admins/{uid}": { "schema": { "$ref": "#/entities/AdminMarker" }, "description": "Server-managed admin allowlist." },
-    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Private user account profiles." },
-    "/users/{userId}/savedMentors/{mentorId}": { "schema": { "$ref": "#/entities/SavedMentor" }, "description": "User's saved mentor bookmarks." },
-    "/users/{userId}/notifications/{notificationId}": { "schema": { "$ref": "#/entities/NotificationItem" }, "description": "User's notification inbox." },
-    "/users/{userId}/guardianConsents/{consentId}": { "schema": { "$ref": "#/entities/GuardianConsent" }, "description": "Guardian consent records for minor learners." },
-    "/categories/{categoryId}": { "schema": { "$ref": "#/entities/Category" }, "description": "Public SKILLGRAH learning categories." },
-    "/skills/{skillId}": { "schema": { "$ref": "#/entities/Skill" }, "description": "Public SKILLGRAH skills catalogue." },
-    "/publicMentors/{mentorId}": { "schema": { "$ref": "#/entities/PublicMentor" }, "description": "Public allowlist-only mentor directory." },
-    "/mentorApplications/{applicationId}": { "schema": { "$ref": "#/entities/MentorApplication" }, "description": "Mentor applications scoped by exact subject and level." },
-    "/mentorGrants/{grantId}": { "schema": { "$ref": "#/entities/MentorGrant" }, "description": "Admin-approved mentor grants scoped by exact subject and level." },
-    "/availabilitySlots/{slotId}": { "schema": { "$ref": "#/entities/AvailabilitySlot" }, "description": "Mentor availability gated by approved grants." },
-    "/enquiries/{enquiryId}": { "schema": { "$ref": "#/entities/Enquiry" }, "description": "Owner-scoped learner enquiries." },
-    "/bookings/{bookingId}": { "schema": { "$ref": "#/entities/Booking" }, "description": "Demo-mode bookings between learners and mentors." },
-    "/safetyReports/{reportId}": { "schema": { "$ref": "#/entities/SafetyReport" }, "description": "Safeguarding and incident reports." },
-    "/contactMessages/{messageId}": { "schema": { "$ref": "#/entities/ContactMessage" }, "description": "Support contact messages." },
-    "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable append-only admin audit trail." }
+    "/users/{userId}/private/profile": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Isolated PII document for the authenticated user."
+    },
+    "/users/{userId}/workspaceLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/WorkspaceLink" },
+      "description": "User-owned references to Google Drive, Sheets, Docs, Slides, Meet, Calendar, and Classroom resources."
+    },
+    "/users/{userId}/savedMentors/{mentorId}": {
+      "schema": { "$ref": "#/entities/SavedMentor" },
+      "description": "User-owned mentor bookmarks synced across devices."
+    },
+    "/users/{userId}/studyNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudyNote" },
+      "description": "User-owned private study and mentoring notes."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted administrator membership markers (read-only to self, never client-writable)."
+    }
   }
 }

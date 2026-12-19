@@ -31,6 +31,8 @@ import {
 import { isValidEmail, isValidServerUrl, normalizeContactKey, validateField, validatePassword } from '../utils/validation';
 import { type ApiResult, skillgrahApi } from '../services/api';
 import { storage } from '../services/storage';
+import { auth } from '../lib/firebase';
+import { deleteSavedMentorCloud, saveMentorCloud } from '../services/firestoreService';
 
 interface SkillgrahContextValue {
   connectionMode: ConnectionMode;
@@ -434,6 +436,18 @@ export const SkillgrahProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ? prev.filter((m) => m.mentorId !== mentor.id)
         : [{ mentorId: mentor.id, displayName: mentor.displayName, city: mentor.city, savedAtMs: Date.now() }, ...prev];
       storage.saveSavedMentors(next);
+      if (auth.currentUser) {
+        void (exists
+          ? deleteSavedMentorCloud(mentor.id)
+          : saveMentorCloud({
+              mentorId: mentor.id,
+              displayName: mentor.displayName,
+              city: mentor.city,
+            })
+        ).catch((err) => {
+          console.error('Failed to sync saved mentor to Firestore:', err);
+        });
+      }
       return next;
     });
   }, []);
