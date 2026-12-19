@@ -1,0 +1,577 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Shared helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isVerifiedAdminEmail() {
+      return isSignedIn() &&
+             'email' in request.auth.token &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email == 'ksharxindustry@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedAdminEmail() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidLevel(level) {
+      return level in ['Beginner', 'Intermediate', 'Advanced'];
+    }
+
+    function isValidGrantStatus(status) {
+      return status in [
+        'pending',
+        'under_review',
+        'interview_scheduled',
+        'approved',
+        'rejected',
+        'suspended',
+        'revoked'
+      ];
+    }
+
+    function isValidBookingStatus(status) {
+      return status in [
+        'requested',
+        'confirmed',
+        'rescheduled',
+        'completed',
+        'cancelled_by_learner',
+        'cancelled_by_mentor',
+        'disputed'
+      ];
+    }
+
+    function isTerminalBookingStatus(status) {
+      return status in ['completed', 'cancelled_by_learner', 'cancelled_by_mentor'];
+    }
+
+    function isValidStringList(items, maxItems, maxLen) {
+      return items is list &&
+             items.size() <= maxItems &&
+             (items.size() == 0 || (items[0] is string && items[0].size() <= maxLen));
+    }
+
+    // 3. Entity validation blueprints (called on BOTH create and update)
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 100 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             data.role in ['learner', 'trainer', 'admin'] &&
+             data.minorFlag is bool &&
+             data.guardianConsentVerified is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSavedMentor(data) {
+      return data.mentorId is string && data.mentorId.size() >= 1 && data.mentorId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.city is string && data.city.size() <= 100 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidNotification(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 1000 &&
+             data.readFlag is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGuardianConsent(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.guardianName is string && data.guardianName.size() >= 2 && data.guardianName.size() <= 100 &&
+             data.guardianContact is string && data.guardianContact.size() >= 5 && data.guardianContact.size() <= 160 &&
+             data.scope is string && data.scope.size() >= 5 && data.scope.size() <= 500 &&
+             data.confirmedFlag is bool &&
+             data.status in ['submitted', 'verified', 'rejected'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCategory(data) {
+      return data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 64 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+             data.blurb is string && data.blurb.size() <= 400 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSkill(data) {
+      return data.categorySlug is string && data.categorySlug.size() >= 1 && data.categorySlug.size() <= 64 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             isValidLevel(data.level) &&
+             isValidStringList(data.formats, 5, 32) &&
+             data.summary is string && data.summary.size() <= 500 &&
+             isValidStringList(data.outcomes, 12, 200) &&
+             data.prerequisites is string && data.prerequisites.size() <= 300 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPublicMentor(data) {
+      return data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 100 &&
+             data.bio is string && data.bio.size() <= 600 &&
+             data.city is string && data.city.size() <= 100 &&
+             isValidStringList(data.approvedSkillKeys, 50, 160) &&
+             data.activeFlag is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMentorApplication(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.applicantName is string && data.applicantName.size() >= 2 && data.applicantName.size() <= 100 &&
+             data.skillId is string && data.skillId.size() >= 1 && data.skillId.size() <= 128 &&
+             data.skillTitle is string && data.skillTitle.size() >= 2 && data.skillTitle.size() <= 120 &&
+             isValidLevel(data.level) &&
+             data.categoryName is string && data.categoryName.size() >= 2 && data.categoryName.size() <= 100 &&
+             data.experience is string && data.experience.size() >= 10 && data.experience.size() <= 2000 &&
+             isValidGrantStatus(data.status) &&
+             (!('interviewScheduledAt' in data) || (data.interviewScheduledAt is string && data.interviewScheduledAt.size() <= 80)) &&
+             (!('interviewNote' in data) || (data.interviewNote is string && data.interviewNote.size() <= 1000)) &&
+             (!('decisionRationale' in data) || (data.decisionRationale is string && data.decisionRationale.size() <= 1000)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMentorGrant(data) {
+      return data.mentorUserId is string && data.mentorUserId.size() >= 1 && data.mentorUserId.size() <= 128 &&
+             data.mentorName is string && data.mentorName.size() >= 2 && data.mentorName.size() <= 100 &&
+             data.skillId is string && data.skillId.size() >= 1 && data.skillId.size() <= 128 &&
+             data.skillTitle is string && data.skillTitle.size() >= 2 && data.skillTitle.size() <= 120 &&
+             isValidLevel(data.level) &&
+             isValidGrantStatus(data.status) &&
+             data.rationale is string && data.rationale.size() >= 5 && data.rationale.size() <= 1000 &&
+             (!('grantedByEmail' in data) || (data.grantedByEmail is string && data.grantedByEmail.size() <= 160)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAvailabilitySlot(data) {
+      return data.mentorUserId is string && data.mentorUserId.size() >= 1 && data.mentorUserId.size() <= 128 &&
+             data.grantId is string && isValidId(data.grantId) &&
+             data.skillId is string && data.skillId.size() >= 1 && data.skillId.size() <= 128 &&
+             data.skillTitle is string && data.skillTitle.size() >= 2 && data.skillTitle.size() <= 120 &&
+             isValidLevel(data.level) &&
+             data.weekdayLabel is string && data.weekdayLabel.size() >= 2 && data.weekdayLabel.size() <= 30 &&
+             data.startTime is string && data.startTime.size() >= 3 && data.startTime.size() <= 16 &&
+             data.endTime is string && data.endTime.size() >= 3 && data.endTime.size() <= 16 &&
+             data.format in ['Home', 'Online'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEnquiry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.reference is string && data.reference.size() >= 4 && data.reference.size() <= 40 &&
+             data.skillId is string && data.skillId.size() >= 1 && data.skillId.size() <= 128 &&
+             data.skillTitle is string && data.skillTitle.size() >= 2 && data.skillTitle.size() <= 120 &&
+             data.learnerName is string && data.learnerName.size() >= 2 && data.learnerName.size() <= 100 &&
+             data.contact is string && data.contact.size() >= 5 && data.contact.size() <= 160 &&
+             data.format in ['home', 'online'] &&
+             (!('location' in data) || (data.location is string && data.location.size() <= 160)) &&
+             (!('message' in data) || (data.message is string && data.message.size() <= 1500)) &&
+             data.status in ['new', 'contacted', 'closed'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBooking(data) {
+      return data.learnerId is string && data.learnerId.size() >= 1 && data.learnerId.size() <= 128 &&
+             data.mentorUserId is string && data.mentorUserId.size() >= 1 && data.mentorUserId.size() <= 128 &&
+             data.reference is string && data.reference.size() >= 4 && data.reference.size() <= 40 &&
+             data.skillId is string && data.skillId.size() >= 1 && data.skillId.size() <= 128 &&
+             data.skillTitle is string && data.skillTitle.size() >= 2 && data.skillTitle.size() <= 120 &&
+             isValidLevel(data.level) &&
+             data.mentorName is string && data.mentorName.size() >= 2 && data.mentorName.size() <= 100 &&
+             data.learnerName is string && data.learnerName.size() >= 2 && data.learnerName.size() <= 100 &&
+             data.format in ['Home', 'Online'] &&
+             data.slotLabel is string && data.slotLabel.size() >= 3 && data.slotLabel.size() <= 120 &&
+             isValidBookingStatus(data.status) &&
+             data.paymentMode == 'demo' &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 1000)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSafetyReport(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 80 &&
+             data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 60 &&
+             data.targetLabel is string && data.targetLabel.size() <= 160 &&
+             data.description is string && data.description.size() >= 10 && data.description.size() <= 2000 &&
+             data.status in ['open', 'reviewing', 'resolved'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidContactMessage(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+             data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+             data.message is string && data.message.size() >= 5 && data.message.size() <= 2000 &&
+             data.status in ['new', 'replied', 'closed'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 160 &&
+             data.action is string && data.action.size() >= 2 && data.action.size() <= 100 &&
+             data.targetLabel is string && data.targetLabel.size() >= 2 && data.targetLabel.size() <= 200 &&
+             (!('oldState' in data) || (data.oldState is string && data.oldState.size() <= 100)) &&
+             (!('newState' in data) || (data.newState is string && data.newState.size() <= 100)) &&
+             data.reason is string && data.reason.size() >= 5 && data.reason.size() <= 1000 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // 4. Server-managed admin markers (no client writes)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list, create, update, delete: if false;
+    }
+
+    // 5. Private user profiles & subcollections
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().role in ['learner', 'trainer'] &&
+                       incoming().guardianConsentVerified == false &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'role', 'minorFlag', 'guardianConsentVerified', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'role', 'minorFlag', 'guardianConsentVerified', 'createdAt', 'updatedAt']);
+
+      allow update: if isValidId(userId) &&
+                       isSignedIn() &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isOwner(userId) &&
+                          incoming().role == existing().role &&
+                          incoming().minorFlag == existing().minorFlag &&
+                          incoming().guardianConsentVerified == existing().guardianConsentVerified &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt'])) ||
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['guardianConsentVerified', 'role', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+
+      match /savedMentors/{mentorId} {
+        allow get: if isValidId(userId) && isValidId(mentorId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(mentorId) &&
+                         isOwner(userId) &&
+                         isValidSavedMentor(incoming()) &&
+                         incoming().mentorId == mentorId &&
+                         incoming().keys().hasAll(['mentorId', 'displayName', 'city', 'createdAt']) &&
+                         incoming().keys().hasOnly(['mentorId', 'displayName', 'city', 'createdAt']);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(mentorId) && isOwner(userId);
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(notificationId) &&
+                         isAdmin() &&
+                         isValidNotification(incoming()) &&
+                         incoming().keys().hasAll(['title', 'message', 'readFlag', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'message', 'readFlag', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(userId) && isValidId(notificationId) &&
+                         isSignedIn() &&
+                         isValidNotification(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (isOwner(userId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['readFlag', 'updatedAt'])) ||
+                           (isAdmin() &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'readFlag', 'updatedAt']))
+                         );
+        allow delete: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /guardianConsents/{consentId} {
+        allow get: if isValidId(userId) && isValidId(consentId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(consentId) &&
+                         isOwner(userId) &&
+                         isValidGuardianConsent(incoming()) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().confirmedFlag == true &&
+                         incoming().status == 'submitted' &&
+                         incoming().keys().hasAll(['userId', 'guardianName', 'guardianContact', 'scope', 'confirmedFlag', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'guardianName', 'guardianContact', 'scope', 'confirmedFlag', 'status', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(userId) && isValidId(consentId) &&
+                         isAdmin() &&
+                         isValidGuardianConsent(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    // 6. Non-PII public catalogue & allowlist-only mentor directory (admin-only writes)
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create: if isValidId(categoryId) && isAdmin() && isValidCategory(incoming()) &&
+                       incoming().keys().hasAll(['slug', 'name', 'blurb', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['slug', 'name', 'blurb', 'createdAt', 'updatedAt']);
+      allow update: if isValidId(categoryId) && isAdmin() && isValidCategory(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['slug', 'name', 'blurb', 'updatedAt']);
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /skills/{skillId} {
+      allow get: if isValidId(skillId);
+      allow list: if true;
+      allow create: if isValidId(skillId) && isAdmin() && isValidSkill(incoming()) &&
+                       incoming().keys().hasAll(['categorySlug', 'title', 'level', 'formats', 'summary', 'outcomes', 'prerequisites', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['categorySlug', 'title', 'level', 'formats', 'summary', 'outcomes', 'prerequisites', 'createdAt', 'updatedAt']);
+      allow update: if isValidId(skillId) && isAdmin() && isValidSkill(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['categorySlug', 'title', 'level', 'formats', 'summary', 'outcomes', 'prerequisites', 'updatedAt']);
+      allow delete: if isValidId(skillId) && isAdmin();
+    }
+
+    match /publicMentors/{mentorId} {
+      allow get: if isValidId(mentorId);
+      allow list: if true;
+      allow create: if isValidId(mentorId) && isAdmin() && isValidPublicMentor(incoming()) &&
+                       incoming().keys().hasAll(['displayName', 'bio', 'city', 'approvedSkillKeys', 'activeFlag', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['displayName', 'bio', 'city', 'approvedSkillKeys', 'activeFlag', 'createdAt', 'updatedAt']);
+      allow update: if isValidId(mentorId) && isAdmin() && isValidPublicMentor(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'bio', 'city', 'approvedSkillKeys', 'activeFlag', 'updatedAt']);
+      allow delete: if isValidId(mentorId) && isAdmin();
+    }
+
+    // 7. Mentor subject+level applications
+    match /mentorApplications/{applicationId} {
+      allow get: if isValidId(applicationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(applicationId) &&
+                       isSignedIn() &&
+                       isValidMentorApplication(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       incoming().keys().hasAll(['userId', 'applicantName', 'skillId', 'skillTitle', 'level', 'categoryName', 'experience', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'applicantName', 'skillId', 'skillTitle', 'level', 'categoryName', 'experience', 'status', 'createdAt', 'updatedAt']);
+
+      allow update: if isValidId(applicationId) &&
+                       isAdmin() &&
+                       isValidMentorApplication(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'interviewScheduledAt', 'interviewNote', 'decisionRationale', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // 8. Admin-managed exact (subject, level) mentor approval grants
+    match /mentorGrants/{grantId} {
+      allow get: if isValidId(grantId) && isSignedIn() && (existing().mentorUserId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().mentorUserId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(grantId) &&
+                       isAdmin() &&
+                       isValidMentorGrant(incoming()) &&
+                       incoming().keys().hasAll(['mentorUserId', 'mentorName', 'skillId', 'skillTitle', 'level', 'status', 'rationale', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['mentorUserId', 'mentorName', 'skillId', 'skillTitle', 'level', 'status', 'rationale', 'grantedByEmail', 'createdAt', 'updatedAt']);
+
+      allow update: if isValidId(grantId) &&
+                       isAdmin() &&
+                       isValidMentorGrant(incoming()) &&
+                       incoming().mentorUserId == existing().mentorUserId &&
+                       incoming().skillId == existing().skillId &&
+                       incoming().level == existing().level &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rationale', 'grantedByEmail', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // 9. Mentor availability slots (STRICT server-side exact subject+level grant check!)
+    match /availabilitySlots/{slotId} {
+      allow get: if isValidId(slotId) && isSignedIn() && (existing().mentorUserId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().mentorUserId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(slotId) &&
+                       isSignedIn() &&
+                       isValidAvailabilitySlot(incoming()) &&
+                       incoming().mentorUserId == request.auth.uid &&
+                       incoming().keys().hasAll(['mentorUserId', 'grantId', 'skillId', 'skillTitle', 'level', 'weekdayLabel', 'startTime', 'endTime', 'format', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['mentorUserId', 'grantId', 'skillId', 'skillTitle', 'level', 'weekdayLabel', 'startTime', 'endTime', 'format', 'createdAt', 'updatedAt']) &&
+                       exists(/databases/$(database)/documents/mentorGrants/$(incoming().grantId)) &&
+                       get(/databases/$(database)/documents/mentorGrants/$(incoming().grantId)).data.mentorUserId == request.auth.uid &&
+                       get(/databases/$(database)/documents/mentorGrants/$(incoming().grantId)).data.status == 'approved' &&
+                       get(/databases/$(database)/documents/mentorGrants/$(incoming().grantId)).data.skillId == incoming().skillId &&
+                       get(/databases/$(database)/documents/mentorGrants/$(incoming().grantId)).data.level == incoming().level;
+
+      allow update: if false;
+      allow delete: if isValidId(slotId) && isSignedIn() && (existing().mentorUserId == request.auth.uid || isAdmin());
+    }
+
+    // 10. Enquiries (owner + admin only; protects private contact info)
+    match /enquiries/{enquiryId} {
+      allow get: if isValidId(enquiryId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(enquiryId) &&
+                       isSignedIn() &&
+                       isValidEnquiry(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'new' &&
+                       incoming().keys().hasAll(['userId', 'reference', 'skillId', 'skillTitle', 'learnerName', 'contact', 'format', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'reference', 'skillId', 'skillTitle', 'learnerName', 'contact', 'format', 'location', 'message', 'status', 'createdAt', 'updatedAt']);
+
+      allow update: if isValidId(enquiryId) &&
+                       isAdmin() &&
+                       isValidEnquiry(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // 11. Bookings (strictly Demo Mode payments; participant transitions + terminal state lock)
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isSignedIn() &&
+                    (existing().learnerId == request.auth.uid || existing().mentorUserId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() &&
+                     (existing().learnerId == request.auth.uid || existing().mentorUserId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(bookingId) &&
+                       isSignedIn() &&
+                       isValidBooking(incoming()) &&
+                       incoming().learnerId == request.auth.uid &&
+                       incoming().status == 'requested' &&
+                       incoming().paymentMode == 'demo' &&
+                       incoming().keys().hasAll(['learnerId', 'mentorUserId', 'reference', 'skillId', 'skillTitle', 'level', 'mentorName', 'learnerName', 'format', 'slotLabel', 'status', 'paymentMode', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['learnerId', 'mentorUserId', 'reference', 'skillId', 'skillTitle', 'level', 'mentorName', 'learnerName', 'format', 'slotLabel', 'status', 'paymentMode', 'note', 'createdAt', 'updatedAt']);
+
+      allow update: if isValidId(bookingId) &&
+                       isSignedIn() &&
+                       isValidBooking(incoming()) &&
+                       incoming().learnerId == existing().learnerId &&
+                       incoming().mentorUserId == existing().mentorUserId &&
+                       incoming().paymentMode == existing().paymentMode &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (!isTerminalBookingStatus(existing().status) && (
+                           (existing().learnerId == request.auth.uid &&
+                            incoming().status in ['cancelled_by_learner', 'rescheduled', 'disputed'] &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt'])) ||
+                           (existing().mentorUserId == request.auth.uid &&
+                            incoming().status in ['confirmed', 'rescheduled', 'completed', 'cancelled_by_mentor', 'disputed'] &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt']))
+                         ))
+                       );
+
+      allow delete: if false;
+    }
+
+    // 12. Safeguarding reports
+    match /safetyReports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(reportId) &&
+                       isSignedIn() &&
+                       isValidSafetyReport(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       incoming().keys().hasAll(['userId', 'category', 'targetType', 'targetLabel', 'description', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'category', 'targetType', 'targetLabel', 'description', 'status', 'createdAt', 'updatedAt']);
+
+      allow update: if isValidId(reportId) &&
+                       isAdmin() &&
+                       isValidSafetyReport(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // 13. Support contact messages
+    match /contactMessages/{messageId} {
+      allow get: if isValidId(messageId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(messageId) &&
+                       isSignedIn() &&
+                       isValidContactMessage(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'new' &&
+                       incoming().keys().hasAll(['userId', 'name', 'email', 'message', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'email', 'message', 'status', 'createdAt', 'updatedAt']);
+
+      allow update: if isValidId(messageId) &&
+                       isAdmin() &&
+                       isValidContactMessage(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // 14. Immutable append-only admin audit logs
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) &&
+                       isAdmin() &&
+                       isValidAuditLog(incoming()) &&
+                       incoming().keys().hasAll(['actorEmail', 'action', 'targetLabel', 'reason', 'createdAt']) &&
+                       incoming().keys().hasOnly(['actorEmail', 'action', 'targetLabel', 'oldState', 'newState', 'reason', 'createdAt']);
+      allow update, delete: if false;
+    }
+  }
+}
