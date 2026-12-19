@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Lora";
+  src: url("/fonts/lora.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  /* Official SKILLGRAH brand & website palette tokens */
+  --color-warm-paper: #f7f5f0;
+  --color-soft-surface: #fffefa;
+  --color-subtle-surface: #efede6;
+  --color-deep-navy: #211f44;
+  --color-deep-navy-soft: #2e2b5c;
+  --color-brand-purple: #6536c3;
+  --color-brand-purple-pressed: #4d269d;
+  --color-brand-purple-soft: #f0eafb;
+  --color-brand-gold: #f5b900;
+  --color-brand-gold-soft: #fcf3cf;
+  --color-muted-ink: #696780;
+  --color-border-line: #ded9e8;
+  --color-strong-line: #c9c4d6;
+  --color-hero-muted: #e1dfd8;
+
+  /* Semantic status tokens */
+  --color-status-success: #245b45;
+  --color-status-success-bg: #e5eee7;
+  --color-status-warning: #785125;
+  --color-status-warning-bg: #f3ecdf;
+  --color-status-danger: #9b332d;
+  --color-status-danger-bg: #f4e7e4;
+  --color-status-info: #4d269d;
+  --color-status-info-bg: #f0eafb;
+
+  /* Typography */
+  --font-serif: "Lora", Georgia, "Times New Roman", serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-warm-paper);
+  color: var(--color-deep-navy);
+}
+
+h1,
+h2,
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+/* Custom hairline scrollbars for horizontal chip rows */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

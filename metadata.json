@@ -1,6 +1,6 @@
 {
   "name": "SKILLGRAH",
-  "description": "Skills at your home. Android companion for the existing SKILLGRAH Flask platform featuring offline cache/outbox, secure Flask auth, subject-plus-level mentor verification, guardian safety, bookings, and admin tools.",
+  "description": "Skills at your home. React web companion for the existing SKILLGRAH Flask platform featuring offline cache/outbox, secure Flask auth, subject-plus-level mentor verification, guardian safety, bookings, and admin tools.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
